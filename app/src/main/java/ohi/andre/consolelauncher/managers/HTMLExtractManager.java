@@ -366,8 +366,13 @@ public class HTMLExtractManager {
             public void run() {
                 super.run();
 
-                if (!Tuils.hasInternetAccess()) {
+                if (!Tuils.hasInternetAccess(context)) {
                     output(R.string.no_internet, context, weatherArea);
+                    return;
+                }
+
+                if (!Tuils.isWebUrl(url)) {
+                    output("Only http and https URLs are allowed", context, weatherArea);
                     return;
                 }
 

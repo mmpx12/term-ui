@@ -1,4 +1,4 @@
-# T-UI Linux CLI Launcher
+# Term-UI Linux CLI Launcher
 
 Updated for compatibility with modern Android versions (API 34+) and enhanced with security hardening.
 
@@ -15,26 +15,10 @@ These updates ensure the launcher remains functional, secure, and performant on 
 *   **`theme -preset [name]`**: Rapidly switch between high-quality pre-configured themes.
     *   **Available Presets:** `blue`, `red`, `green`, `pink`, `bw`, `cyberpunk`.
     *   **Smart Suggestions:** Applying a preset automatically colors the suggestion bar and shortcut buttons to match the aesthetic.
-*   **`bbman`**: The new BusyBox manager for installing and verifying Linux binaries.
-
 ### ✨ Enhanced Features
-*   **Built-in BusyBox Manager:** Gain access to 300+ Linux commands (ls, grep, awk, top, etc.) via the new `bbman -install` command.
 *   **Theme Preset Shortcut Buttons:** Enhanced the `theme -preset` command to show interactive shortcut buttons for presets.
 *   **Synchronized Theme UI:** Applying a preset now automatically colors the shortcut buttons (suggestions) to match the overall theme.
 *   **One-Tap Application:** Shortcut buttons for theme presets execute immediately upon clicking.
-
----
-
-## 🐧 BusyBox Integration
-
-To enable a full Linux environment, you can install BusyBox directly from the launcher:
-
-1.  Type `bbman -install` in the terminal.
-2.  The launcher will automatically detect your architecture, download the verified binary, and check its integrity.
-3.  Once finished, you can run any Linux command directly (e.g., `ls`, `ping`, `vi`).
-4.  To remove it at any time, use `bbman -remove`.
-
-**Security Note:** Binaries are sourced from the trusted EXALAB repository and are verified against hardcoded SHA-256 hashes to ensure they have not been tampered with.
 
 ---
 
@@ -52,7 +36,7 @@ To enable a full Linux environment, you can install BusyBox directly from the la
 This project has been audited and hardened following the **OWASP Mobile Application Security Verification Standard (MASVS)**.
 
 ### 📦 MASVS-STORAGE: Data Storage and Privacy
-*   **Scoped Storage Implementation:** All application data has been moved from public external storage (`/sdcard/t-ui/`) to secure, app-private **Scoped Storage** (`Context.getExternalFilesDir()`). This prevents other applications from accessing your T-UI configuration and logs.
+*   **Scoped Storage Implementation:** All application data has been moved from public external storage (`/sdcard/t-ui/`) to secure, app-private **Scoped Storage** (`Context.getExternalFilesDir()`). This prevents other applications from accessing your Term-UI configuration and logs.
 *   **Backup Protection:** `android:allowBackup` is set to `false` to prevent sensitive data extraction via ADB backups (MASVS-STORAGE-1).
 *   **Secure File Sharing:** Uses `FileProvider` for secure, permission-based file sharing instead of vulnerable `file://` URIs.
 

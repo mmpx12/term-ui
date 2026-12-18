@@ -70,7 +70,7 @@ public class MusicManager2 implements MediaController.MediaPlayerControl {
             action = Intent.ACTION_HEADSET_PLUG;
         }
 
-        mContext.getApplicationContext().registerReceiver(headsetBroadcast, new IntentFilter(action));
+        Tuils.registerNotExported(mContext.getApplicationContext(), headsetBroadcast, new IntentFilter(action));
 
         init();
     }

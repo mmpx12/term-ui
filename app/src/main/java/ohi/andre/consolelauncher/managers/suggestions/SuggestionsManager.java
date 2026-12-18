@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -55,7 +56,6 @@ import ohi.andre.consolelauncher.managers.xml.options.Notifications;
 import ohi.andre.consolelauncher.managers.xml.options.Reply;
 import ohi.andre.consolelauncher.managers.xml.options.Rss;
 import ohi.andre.consolelauncher.managers.xml.options.Suggestions;
-import ohi.andre.consolelauncher.tuils.BusyBoxInstaller;
 import ohi.andre.consolelauncher.tuils.StoppableThread;
 import ohi.andre.consolelauncher.tuils.Tuils;
 
@@ -96,7 +96,15 @@ public class SuggestionsManager {
 
     private MainPack pack;
     private StoppableThread lastSuggestionThread;
+    private Runnable pendingSuggestion;
+    private static final int SUGGESTION_DEBOUNCE_MS = 55;
     private Handler handler = new Handler();
+
+    private File listedDir;
+    private String[] listedFiles;
+    private long listedAt;
+    private final Object listedLock = new Object();
+    private static final long DIR_LIST_CACHE_MS = 1500L;
 
     private RemoverRunnable removeAllSuggestions;
 
@@ -418,6 +426,10 @@ public class SuggestionsManager {
                 handler.removeCallbacks(suggestionRunnable);
             }
         }
+        if (pendingSuggestion != null) {
+            handler.removeCallbacks(pendingSuggestion);
+            pendingSuggestion = null;
+        }
 
         try {
             int l = input.length();
@@ -451,6 +463,11 @@ public class SuggestionsManager {
             Tuils.toFile(e);
         }
 
+        pendingSuggestion = () -> beginSuggestion(input);
+        handler.postDelayed(pendingSuggestion, SUGGESTION_DEBOUNCE_MS);
+    }
+
+    private void beginSuggestion(final String input) {
         lastSuggestionThread = new StoppableThread() {
             @Override
             public void run() {
@@ -507,45 +524,41 @@ public class SuggestionsManager {
                     return;
                 }
 
-                final TextView[] existingViews = new TextView[suggestionsView.getChildCount()];
-                for (int count = 0; count < existingViews.length; count++) {
-                    existingViews[count] = (TextView) suggestionsView.getChildAt(count);
-                }
-
-                if (Thread.interrupted()) {
-                    suggestionRunnable.interrupt();
-                    return;
-                }
-
-                int n = suggestions.size() - existingViews.length;
-                TextView[] toAdd = null;
-                TextView[] toRecycle = null;
-                if (n == 0) {
-                    toRecycle = existingViews;
-                    toAdd = null;
-                } else if (n > 0) {
-                    toRecycle = existingViews;
-                    toAdd = new TextView[n];
-                    for (int count = 0; count < toAdd.length; count++) {
-                        toAdd[count] = getSuggestionView(pack.context);
+                final StoppableThread self = this;
+                ((Activity) pack.context).runOnUiThread(() -> {
+                    if (lastSuggestionThread != self || self.isInterrupted()) {
+                        suggestionRunnable.interrupt();
+                        return;
                     }
-                } else if (n < 0) {
-                    toAdd = null;
-                    toRecycle = new TextView[suggestions.size()];
-                    System.arraycopy(existingViews, 0, toRecycle, 0, toRecycle.length);
-                }
 
-                if (Thread.interrupted()) {
-                    suggestionRunnable.interrupt();
-                    return;
-                }
+                    final TextView[] existingViews = new TextView[suggestionsView.getChildCount()];
+                    for (int count = 0; count < existingViews.length; count++) {
+                        existingViews[count] = (TextView) suggestionsView.getChildAt(count);
+                    }
 
-                suggestionRunnable.setN(n);
-                suggestionRunnable.setSuggestions(suggestions);
-                suggestionRunnable.setToAdd(toAdd);
-                suggestionRunnable.setToRecycle(toRecycle);
-                suggestionRunnable.reset();
-                ((Activity) pack.context).runOnUiThread(suggestionRunnable);
+                    int n = suggestions.size() - existingViews.length;
+                    TextView[] toAdd = null;
+                    TextView[] toRecycle;
+                    if (n == 0) {
+                        toRecycle = existingViews;
+                    } else if (n > 0) {
+                        toRecycle = existingViews;
+                        toAdd = new TextView[n];
+                        for (int count = 0; count < toAdd.length; count++) {
+                            toAdd[count] = getSuggestionView(pack.context);
+                        }
+                    } else {
+                        toRecycle = new TextView[suggestions.size()];
+                        System.arraycopy(existingViews, 0, toRecycle, 0, toRecycle.length);
+                    }
+
+                    suggestionRunnable.setN(n);
+                    suggestionRunnable.setSuggestions(suggestions);
+                    suggestionRunnable.setToAdd(toAdd);
+                    suggestionRunnable.setToRecycle(toRecycle);
+                    suggestionRunnable.reset();
+                    suggestionRunnable.run();
+                });
             }
         };
 
@@ -873,6 +886,25 @@ public class SuggestionsManager {
         }
     }
 
+    private String[] cachedDirList(File dir) {
+        long now = SystemClock.uptimeMillis();
+        synchronized (listedLock) {
+            if (listedFiles != null && dir.equals(listedDir) && now - listedAt < DIR_LIST_CACHE_MS) {
+                return listedFiles.clone();
+            }
+        }
+
+        String[] files = dir.list();
+        if (files == null) return null;
+
+        synchronized (listedLock) {
+            listedDir = dir;
+            listedFiles = files;
+            listedAt = now;
+        }
+        return files.clone();
+    }
+
     private void suggestFilesInDir(List<Suggestion> suggestions, File dir, String afterLastSeparator, String beforeLastSpace, String afterLastSpaceWithoutALS) {
         if (dir == null || !dir.isDirectory()) return;
 
@@ -881,7 +913,7 @@ public class SuggestionsManager {
             return;
         }
 
-        String[] files = dir.list();
+        String[] files = cachedDirList(dir);
         if(files == null) {
             return;
         }
@@ -909,7 +941,7 @@ public class SuggestionsManager {
         for(int c = 0; c < ss.length; c++) {
             if(counter >= max) break;
 
-            if(s1.length() <= quickCompare && ss[c].toLowerCase().startsWith(s1)) {
+            if(ss[c] != null && ss[c].regionMatches(true, 0, s1, 0, s1.length())) {
                 suggestions.add(new Suggestion(beforeLastSpace, ss[c], exec, type, tag instanceof Boolean ? ((boolean) tag ? ss[c] : null) : tag));
 
                 ss[c] = Tuils.EMPTYSTRING;
@@ -933,7 +965,8 @@ public class SuggestionsManager {
 
             StringableObject o = it.next();
 
-            if(s1.length() <= quickCompare && o.getLowercaseString().startsWith(s1)) {
+            String label = o.getLowercaseString();
+            if(label != null && label.startsWith(s1.toLowerCase())) {
                 suggestions.add(new Suggestion(beforeLastSpace, o.getString(), exec, type, tag instanceof Boolean ? ((boolean) tag ? o : null) : tag));
 
                 it.remove();
@@ -951,7 +984,7 @@ public class SuggestionsManager {
         }
 
         try {
-            String[] files = dir.list();
+            String[] files = cachedDirList(dir);
             if(files == null) {
                 return;
             }

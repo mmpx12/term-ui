@@ -19,6 +19,7 @@ import ohi.andre.consolelauncher.commands.ExecutePack;
 import ohi.andre.consolelauncher.commands.main.MainPack;
 import ohi.andre.consolelauncher.commands.main.specific.ParamCommand;
 import ohi.andre.consolelauncher.managers.xml.XMLPrefsManager;
+import ohi.andre.consolelauncher.tuils.ConfigTransfer;
 import ohi.andre.consolelauncher.tuils.Tuils;
 import ohi.andre.consolelauncher.tuils.interfaces.Reloadable;
 import ohi.andre.consolelauncher.tuils.stuff.PolicyReceiver;
@@ -53,6 +54,7 @@ public class tui extends ParamCommand {
             public String exec(ExecutePack pack) {
                 MainPack info = (MainPack) pack;
                 return "Version:" + Tuils.SPACE + BuildConfig.VERSION_NAME + " (code: " + BuildConfig.VERSION_CODE + ")" +
+                        Tuils.NEWLINE + BuildConfig.GIT_COMMIT + Tuils.SPACE + BuildConfig.GIT_MESSAGE +
                         (BuildConfig.DEBUG ? Tuils.NEWLINE + BuildConfig.BUILD_TYPE : Tuils.EMPTYSTRING) +
                         Tuils.NEWLINE + Tuils.NEWLINE + info.res.getString(R.string.output_about);
             }
@@ -119,18 +121,41 @@ public class tui extends ParamCommand {
         folder {
             @Override
             public String exec(ExecutePack pack) {
+                File folder = Tuils.getFolder();
+                if (folder == null) return "Config folder is not ready";
 
-                Uri selectedUri = Uri.parse(Tuils.getFolder().getAbsolutePath());
-                Intent intent = new Intent(Intent.ACTION_VIEW);
-                intent.setDataAndType(selectedUri, "resource/folder");
-
-                if (intent.resolveActivityInfo(pack.context.getPackageManager(), 0) != null) {
-                    pack.context.startActivity(intent);
+                StringBuilder listing = new StringBuilder(folder.getAbsolutePath());
+                File[] files = folder.listFiles();
+                if (files == null) {
+                    listing.append(Tuils.NEWLINE).append("This app cannot read the folder");
                 } else {
-                    return Tuils.getFolder().getAbsolutePath();
+                    java.util.Arrays.sort(files, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+                    for (File file : files) {
+                        listing.append(Tuils.NEWLINE).append(file.isDirectory() ? file.getName() + "/" : file.getName());
+                    }
                 }
+                listing.append(Tuils.NEWLINE).append("Other apps cannot open this folder. In the old app run share theme.xml, then choose Term-UI. Here, run tui -import or tui -export.");
+                return listing.toString();
+            }
+        },
+        export {
+            @Override
+            public String exec(ExecutePack pack) {
+                int copied = ConfigTransfer.exportToDownloads(pack.context);
+                if (copied == 0) return "No config files were copied to Downloads/Term-UI";
+                return "Copied " + copied + " file(s) to Downloads/Term-UI";
+            }
+        },
+        load {
+            @Override
+            public String label() {
+                return Tuils.MINUS + "import";
+            }
 
-                return null;
+            @Override
+            public String exec(ExecutePack pack) {
+                ((LauncherActivity) pack.context).pickConfigFiles();
+                return "Choose the theme.xml, ui.xml, or font file to copy in";
             }
         }
 //        ,

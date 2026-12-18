@@ -206,32 +206,6 @@ public class TerminalManager {
         }
 
         if(clearAfterMs > 0) this.mTerminalView.postDelayed(clearRunnable, clearAfterMs);
-        if(maxLines > 0) {
-            this.mTerminalView.getViewTreeObserver().addOnPreDrawListener(() -> {
-                if(TerminalManager.this.mTerminalView == null) return true;
-
-                Layout l = terminalView.getLayout();
-                if(l == null) return true;
-
-                int count = l.getLineCount() - 1;
-
-                if(count > maxLines) {
-                    int excessive = count - maxLines;
-
-                    CharSequence text = terminalView.getText();
-                    while (excessive >= 0) {
-                        int index = TextUtils.indexOf(text, Tuils.NEWLINE);
-                        if(index == -1) break;
-                        text = text.subSequence(index + 1, text.length());
-                        excessive--;
-                    }
-
-                    terminalView.setText(text);
-                }
-
-                return true;
-            });
-        }
 
         View v = mTerminalView;
         do {
@@ -415,8 +389,41 @@ public class TerminalManager {
     private void writeToView(final CharSequence text) {
         mTerminalView.post(() -> {
             mTerminalView.append(text);
-            scrollToEnd();
+            if (maxLines > 0) {
+                mTerminalView.post(() -> trimToMaxLines(false));
+            } else {
+                scrollToEnd();
+            }
         });
+    }
+
+    private void trimToMaxLines(boolean retried) {
+        if (mTerminalView == null) return;
+
+        Layout layout = mTerminalView.getLayout();
+        if (layout == null) {
+            if (!retried) {
+                mTerminalView.post(() -> trimToMaxLines(true));
+            } else {
+                scrollToEnd();
+            }
+            return;
+        }
+
+        int count = layout.getLineCount() - 1;
+        if (count > maxLines) {
+            int excessive = count - maxLines;
+            CharSequence text = mTerminalView.getText();
+            while (excessive >= 0) {
+                int index = TextUtils.indexOf(text, Tuils.NEWLINE);
+                if (index == -1) break;
+                text = text.subSequence(index + 1, text.length());
+                excessive--;
+            }
+            mTerminalView.setText(text);
+        }
+
+        scrollToEnd();
     }
 
     private CharSequence getFinalText(CharSequence t, int type) {

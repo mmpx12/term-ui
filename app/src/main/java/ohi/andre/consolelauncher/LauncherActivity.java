@@ -6,9 +6,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -23,6 +25,8 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Toast;
 
@@ -51,12 +55,12 @@ import ohi.andre.consolelauncher.managers.xml.options.Notifications;
 import ohi.andre.consolelauncher.managers.xml.options.Theme;
 import ohi.andre.consolelauncher.managers.xml.options.Ui;
 import ohi.andre.consolelauncher.tuils.Assist;
-import ohi.andre.consolelauncher.tuils.BusyBoxInstaller;
 import ohi.andre.consolelauncher.tuils.CustomExceptionHandler;
 import ohi.andre.consolelauncher.tuils.LongClickableSpan;
 import ohi.andre.consolelauncher.tuils.PrivateIOReceiver;
 import ohi.andre.consolelauncher.tuils.PublicIOReceiver;
 import ohi.andre.consolelauncher.tuils.SimpleMutableEntry;
+import ohi.andre.consolelauncher.tuils.ConfigTransfer;
 import ohi.andre.consolelauncher.tuils.Tuils;
 import ohi.andre.consolelauncher.tuils.interfaces.Inputable;
 import ohi.andre.consolelauncher.tuils.interfaces.Outputable;
@@ -68,8 +72,10 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
     public static final int STARTING_PERMISSION = 11;
     public static final int COMMAND_SUGGESTION_REQUEST_PERMISSION = 12;
     public static final int LOCATION_REQUEST_PERMISSION = 13;
+    public static final int PHONE_SMS_PERMISSION = 14;
 
     public static final int TUIXT_REQUEST = 10;
+    public static final int CONFIG_IMPORT_REQUEST = 12;
 
     private UIManager ui;
     private MainManager main;
@@ -222,29 +228,73 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
             }
         }
 
-        // Special check for MANAGE_EXTERNAL_STORAGE (API 30+)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (!android.os.Environment.isExternalStorageManager()) {
-                try {
-                    Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
-                    intent.addCategory("android.intent.category.DEFAULT");
-                    intent.setData(android.net.Uri.parse(String.format("package:%s", getApplicationContext().getPackageName())));
-                    startActivityForResult(intent, 100);
-                } catch (Exception e) {
-                    Intent intent = new Intent();
-                    intent.setAction(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
-                    startActivityForResult(intent, 100);
-                }
-                Toast.makeText(this, "Please grant storage permissions to T-UI", Toast.LENGTH_LONG).show();
-            }
-        }
-
         if (!permissionsToRequest.isEmpty()) {
             ActivityCompat.requestPermissions(this, permissionsToRequest.toArray(new String[0]), LauncherActivity.STARTING_PERMISSION);
         } else {
             canApplyTheme = true;
             finishOnCreate();
+            maybeAskAllFiles();
+            maybeAskPhonePermissions();
         }
+    }
+
+    private void maybeAskPhonePermissions() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+        List<String> need = new ArrayList<>();
+        addRuntimePermission(need, Manifest.permission.CALL_PHONE);
+        addRuntimePermission(need, Manifest.permission.SEND_SMS);
+        addRuntimePermission(need, Manifest.permission.READ_CONTACTS);
+        if (!need.isEmpty()) {
+            ActivityCompat.requestPermissions(this, need.toArray(new String[0]), PHONE_SMS_PERMISSION);
+        }
+    }
+
+    private void addRuntimePermission(List<String> need, String permission) {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), PackageManager.GET_PERMISSIONS);
+            if (info.requestedPermissions == null) return;
+            boolean declared = false;
+            for (String requested : info.requestedPermissions) {
+                if (permission.equals(requested)) {
+                    declared = true;
+                    break;
+                }
+            }
+            if (!declared) return;
+        } catch (PackageManager.NameNotFoundException e) {
+            return;
+        }
+        if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
+            need.add(permission);
+        }
+    }
+
+    private boolean askedAllFiles;
+
+    private void maybeAskAllFiles() {
+        if (askedAllFiles) return;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
+        if (android.os.Environment.isExternalStorageManager()) return;
+        askedAllFiles = true;
+        new Handler().post(this::openAllFilesSettings);
+    }
+
+    public void openAllFilesSettings() {
+        Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+        intent.setData(android.net.Uri.parse("package:" + getPackageName()));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception ignored) {
+                Toast.makeText(this, "Settings > Apps > Special app access > All files access > Term-UI", Toast.LENGTH_LONG).show();
+                return;
+            }
+        }
+        Toast.makeText(this, "Turn on All files access. It is not listed under Permissions.", Toast.LENGTH_LONG).show();
     }
 
     private void finishOnCreate() {
@@ -269,9 +319,9 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
 
         publicIOReceiver = new PublicIOReceiver();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            getApplicationContext().registerReceiver(publicIOReceiver, filter1, "ohi.andre.consolelauncher.permission.RECEIVE_CMD", null, Context.RECEIVER_EXPORTED);
+            getApplicationContext().registerReceiver(publicIOReceiver, filter1, BuildConfig.APPLICATION_ID + ".permission.RECEIVE_CMD", null, Context.RECEIVER_EXPORTED);
         } else {
-            getApplicationContext().registerReceiver(publicIOReceiver, filter1, "ohi.andre.consolelauncher.permission.RECEIVE_CMD", null);
+            getApplicationContext().registerReceiver(publicIOReceiver, filter1, BuildConfig.APPLICATION_ID + ".permission.RECEIVE_CMD", null);
         }
 
         int requestedOrientation = XMLPrefsManager.getInt(Behavior.orientation);
@@ -316,6 +366,9 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
             setTheme(R.style.Custom_SystemWP);
         } else {
             setTheme(R.style.Custom_Solid);
+            // Theme.AppCompat.Light's window background is white. A gap left when the
+            // keyboard opens would show that white strip above the black terminal.
+            getWindow().setBackgroundDrawable(new ColorDrawable(XMLPrefsManager.getColor(Theme.bg_color)));
         }
 
         try {
@@ -325,6 +378,11 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
         }
 
         boolean notifications = XMLPrefsManager.getBoolean(Notifications.show_notifications) || XMLPrefsManager.get(Notifications.show_notifications).equalsIgnoreCase("enabled");
+        try {
+            getPackageManager().getServiceInfo(new ComponentName(this, NotificationService.class), 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            notifications = false;
+        }
         if(notifications) {
             if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
                 try {
@@ -363,6 +421,7 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
         }
 
         setContentView(R.layout.base_view);
+        applyWindowChrome();
 
         if(XMLPrefsManager.getBoolean(Ui.show_restart_message)) {
             CharSequence s = getIntent().getCharSequenceExtra(Reloadable.MESSAGE);
@@ -391,9 +450,90 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
         in.in(Tuils.EMPTYSTRING);
         ui.focusTerminal();
 
-        if(fullscreen) Assist.assistActivity(this);
+        // On Android 11+ Assist fights Gboard's insets: a white band opens at the
+        // top and the suggestion row is pushed off the bottom. Insets handle it.
+        if(fullscreen && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) Assist.assistActivity(this);
 
         System.gc();
+        acceptSharedConfig(getIntent());
+    }
+
+    private void applyWindowChrome() {
+        Window window = getWindow();
+        int bg = XMLPrefsManager.getColor(Theme.bg_color);
+        boolean ignoreBars = XMLPrefsManager.getBoolean(Ui.ignore_bar_color);
+        int status = ignoreBars ? bg : XMLPrefsManager.getColor(Theme.statusbar_color);
+        int nav = ignoreBars ? bg : XMLPrefsManager.getColor(Theme.navigationbar_color);
+        boolean lightIcons = XMLPrefsManager.getBoolean(Ui.statusbar_light_icons);
+
+        if (!XMLPrefsManager.getBoolean(Ui.system_wallpaper)) {
+            window.setBackgroundDrawable(new ColorDrawable(bg));
+            window.getDecorView().setBackgroundColor(bg);
+        }
+        View content = findViewById(android.R.id.content);
+        if (content != null && !XMLPrefsManager.getBoolean(Ui.system_wallpaper)) {
+            content.setBackgroundColor(bg);
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && !ignoreBars) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+            window.setStatusBarColor(status);
+            window.setNavigationBarColor(nav);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false);
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(lightIcons ? 0 : light, light);
+            }
+            window.getDecorView().setOnApplyWindowInsetsListener((v, insets) -> {
+                int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                int bars = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+                int bottom = ime > 0 ? ime : bars;
+                View contentView = findViewById(android.R.id.content);
+                if (contentView != null && (contentView.getPaddingTop() != 0 || contentView.getPaddingBottom() != bottom)) {
+                    contentView.setPadding(0, 0, 0, bottom);
+                }
+                if (!ignoreBars) {
+                    window.setStatusBarColor(status);
+                    window.setNavigationBarColor(nav);
+                }
+                return WindowInsets.CONSUMED;
+            });
+            window.getDecorView().requestApplyInsets();
+        }
+    }
+
+    public void pickConfigFiles() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(intent, CONFIG_IMPORT_REQUEST);
+    }
+
+    private void acceptSharedConfig(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
+
+        int copied = ConfigTransfer.importIntent(this, intent);
+        intent.setAction(Intent.ACTION_MAIN);
+        intent.removeExtra(Intent.EXTRA_STREAM);
+        setIntent(intent);
+        if (copied > 0) {
+            Tuils.sendOutput(this, "Saved " + copied + " file(s) into the config folder. Type restart");
+        } else {
+            Tuils.sendOutput(this, "Nothing was saved. Share theme.xml, ui.xml, a .txt file, or a font file.");
+        }
     }
 
     @Override
@@ -551,6 +691,14 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
+        if (requestCode == CONFIG_IMPORT_REQUEST && resultCode == RESULT_OK && data != null) {
+            int copied = ConfigTransfer.importIntent(this, data);
+            Tuils.sendOutput(this, copied > 0
+                    ? "Saved " + copied + " file(s) into the config folder. Type restart"
+                    : "Nothing was saved. Choose theme.xml, ui.xml, a .txt file, or a font file.");
+            return;
+        }
+
         if(requestCode == TUIXT_REQUEST && resultCode != 0) {
             if(resultCode == TuixtActivity.BACK_PRESSED) {
                 Tuils.sendOutput(this, R.string.tuixt_back_pressed);
@@ -581,6 +729,7 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
                     int count = 0;
                     while(count < permissions.length && count < grantResults.length) {
                         if(grantResults[count] == PackageManager.PERMISSION_DENIED) {
+                            maybeAskAllFiles();
                             Toast.makeText(this, R.string.permissions_toast, Toast.LENGTH_LONG).show();
                             new Thread() {
                                 @Override
@@ -600,6 +749,14 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
                     }
                     canApplyTheme = false;
                     finishOnCreate();
+                    maybeAskAllFiles();
+                    maybeAskPhonePermissions();
+                    break;
+                case PHONE_SMS_PERMISSION:
+                    if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                            && permissions.length > 0 && Manifest.permission.READ_CONTACTS.equals(permissions[0])) {
+                        LocalBroadcastManager.getInstance(this.getApplicationContext()).sendBroadcast(new Intent(ContactManager.ACTION_REFRESH));
+                    }
                     break;
                 case COMMAND_SUGGESTION_REQUEST_PERMISSION:
                     if (grantResults.length == 0 && grantResults[0] != PackageManager.PERMISSION_GRANTED) {
@@ -623,6 +780,8 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        setIntent(intent);
+        acceptSharedConfig(intent);
 
         String cmd = intent.getStringExtra(PrivateIOReceiver.TEXT);
         if(cmd != null) {

@@ -58,7 +58,10 @@ public class Assist {
     private int computeUsableHeight() {
         Rect r = new Rect();
         mChildOfContent.getWindowVisibleDisplayFrame(r);
-        return (r.bottom - r.top);
+        // On a phone, opening the keyboard reports the status bar in r.top.
+        // Subtracting it shortens the content and leaves a gap the color of the
+        // light theme background. The VM has no status-bar inset, so r.top stays 0.
+        return r.bottom;
     }
 
     private void setPrivateField(Object object, String fieldName, Object value) {

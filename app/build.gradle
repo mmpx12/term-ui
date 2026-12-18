@@ -1,30 +1,124 @@
 apply plugin: 'com.android.application'
 
+def keystorePropertiesFile = rootProject.file("local.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+def storePath = keystoreProperties["storeFile"]
+def releaseStorePassword = keystoreProperties["storePassword"]
+def keyAliasName = keystoreProperties["keyAlias"]
+def releaseKeyPassword = keystoreProperties["keyPassword"]
+def releaseStore = null
+if (storePath) {
+    def path = storePath.toString()
+    releaseStore = path.startsWith("/") ? file(path) : file("../" + path)
+}
+def hasReleaseKeystore = releaseStore != null && releaseStore.exists() &&
+        releaseStorePassword && keyAliasName && releaseKeyPassword
+
+def versionFile = rootProject.file("version.properties")
+def versionProps = new Properties()
+if (versionFile.exists()) {
+    versionFile.withInputStream { versionProps.load(it) }
+} else {
+    versionProps.setProperty("VERSION_CODE", "303")
+    versionProps.setProperty("VERSION_NAME", "v6g")
+}
+
+def nextVersionName = { String current ->
+    def matcher = (current =~ /^v(\d+)([a-z])$/)
+    if (matcher.matches()) {
+        int major = Integer.parseInt(matcher.group(1))
+        char letter = matcher.group(2).charAt(0)
+        if (letter < ('z' as char)) {
+            return "v" + major + ((char) (letter + 1))
+        }
+        return "v" + (major + 1) + "a"
+    }
+    return current
+}
+
+def runGit = { List<String> args ->
+    def proc = (["git"] + args).execute(null, rootProject.projectDir)
+    def out = new StringBuilder()
+    def err = new StringBuilder()
+    proc.waitForProcessOutput(out, err)
+    if (proc.exitValue() != 0) {
+        throw new GradleException("git " + args.join(" ") + " failed: " + err + out)
+    }
+    return out.toString().trim()
+}
+
+def requestedTasks = gradle.startParameter.taskNames.collect { it.toLowerCase() }
+def assemblingFdroidRelease = requestedTasks.any {
+    it == "assemblefdroidrelease" || it.endsWith(":assemblefdroidrelease")
+}
+
+if (assemblingFdroidRelease && !project.hasProperty("skipVersionBump")) {
+    int code = Integer.parseInt(versionProps.getProperty("VERSION_CODE", "303")) + 1
+    String name = nextVersionName(versionProps.getProperty("VERSION_NAME", "v6g"))
+    versionProps.setProperty("VERSION_CODE", Integer.toString(code))
+    versionProps.setProperty("VERSION_NAME", name)
+    versionFile.withOutputStream { versionProps.store(it, "Bumped by assembleFdroidRelease") }
+
+    def message = System.getenv("COMMIT_MSG")
+    if (message == null || message.trim().isEmpty()) {
+        message = project.findProperty("commitMessage")
+    }
+    if (message == null || message.toString().trim().isEmpty()) {
+        message = "Release " + name
+    }
+    def msgFile = new File(System.getProperty("java.io.tmpdir"), "termui-commit-" + code + ".txt")
+    msgFile.setText(message.toString().trim() + "\n", "UTF-8")
+    runGit(["add", "-A"])
+    runGit(["commit", "-F", msgFile.absolutePath])
+    msgFile.delete()
+}
+
+def gitText = { List<String> args ->
+    try {
+        def proc = (["git"] + args).execute(null, rootProject.projectDir)
+        def out = new StringBuilder()
+        def err = new StringBuilder()
+        proc.waitForProcessOutput(out, err)
+        if (proc.exitValue() != 0) return ""
+        return out.toString().trim()
+    } catch (Exception ignored) {
+        return ""
+    }
+}
+
+def gitCommit = gitText(["log", "-1", "--format=%h"])
+def gitMessage = gitText(["log", "-1", "--format=%B"])
+def javaString = { String value ->
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "").replace("\n", "\\n") + "\""
+}
+
 android {
     namespace "ohi.andre.consolelauncher"
     compileSdk 34
 
-    def keystorePropertiesFile = rootProject.file("local.properties")
-    def keystoreProperties = new Properties()
-    if (keystorePropertiesFile.exists()) {
-        keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-    }
-
-    signingConfigs {
-        release {
-            storeFile file("../" + (keystoreProperties["storeFile"] ?: "release.jks"))
-            storePassword = keystoreProperties["storePassword"] ?: ""
-            keyAlias = keystoreProperties["keyAlias"] ?: "tui-alias"
-            keyPassword = keystoreProperties["keyPassword"] ?: ""
+    if (hasReleaseKeystore) {
+        signingConfigs {
+            release {
+                storeFile releaseStore
+                storePassword releaseStorePassword
+                keyAlias keyAliasName
+                keyPassword releaseKeyPassword
+            }
         }
     }
 
     defaultConfig {
-        applicationId "ohi.andre.consolelauncher"
+        applicationId "ohi.andre.consolelauncher.termui"
         minSdk 21
         targetSdk 34
-        versionCode 301
-        versionName "v6.15.1-updated-v2"
+        versionCode Integer.parseInt(versionProps.getProperty("VERSION_CODE", "303"))
+        versionName versionProps.getProperty("VERSION_NAME", "v6g")
+        buildConfigField "String", "GIT_COMMIT", javaString(gitCommit)
+        buildConfigField "String", "GIT_MESSAGE", javaString(gitMessage)
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -35,18 +129,19 @@ android {
 
     buildTypes {
         debug {
-            signingConfig signingConfigs.release
         }
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.release
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 
+    flavorDimensions = ["default"]
     productFlavors {
-        flavorDimensions = ["default"]
         fdroid {
             dimension "default"
         }
@@ -56,8 +151,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
     }
 
     lint {
@@ -69,10 +164,12 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'com.google.android.material:material:1.11.0'
     implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
-    
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+
+    implementation 'com.squareup.okhttp3:okhttp:4.12.1'
     implementation 'net.sourceforge.htmlcleaner:htmlcleaner:2.29'
-    implementation 'com.jayway.jsonpath:json-path:2.9.0'
-    implementation 'org.jsoup:jsoup:1.17.2'
+    implementation 'com.jayway.jsonpath:json-path:2.10.0'
+    // json-path 2.10.0 pulls json-smart 2.6.0 (CVE-2024-57699, CVE-2026-113602).
+    implementation 'net.minidev:json-smart:2.6.1'
+    implementation 'org.jsoup:jsoup:1.24.1'
     implementation 'it.andreuzzi:CompareString2:1.0.9'
 }

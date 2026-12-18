@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Color;
+import android.net.Uri;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import java.io.File;
@@ -81,12 +82,12 @@ public class ThemeManager {
             public void run() {
                 super.run();
 
-                if(!Tuils.hasInternetAccess()) {
+                if(!Tuils.hasInternetAccess(context)) {
                     Tuils.sendOutput(Color.RED, context, R.string.no_internet);
                     return;
                 }
 
-                String url = "https://tui.tarunshankerpandey.com/show_data.php?data_type=xml&theme_id=" + themeName;
+                String url = "https://tui.tarunshankerpandey.com/show_data.php?data_type=xml&theme_id=" + Uri.encode(themeName);
 
                 Request.Builder builder = new Request.Builder()
                         .url(url)

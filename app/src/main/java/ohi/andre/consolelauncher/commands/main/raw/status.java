@@ -37,7 +37,7 @@ public class status implements CommandAbstraction {
         boolean wifiConnected = mWifi.isConnected();
 
 //        battery
-        Intent batteryIntent = info.context.getApplicationContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        Intent batteryIntent = Tuils.stickyBroadcast(info.context.getApplicationContext(), new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         int rawlevel = batteryIntent.getIntExtra("level", -1);
         double scale = batteryIntent.getIntExtra("scale", -1);
         double level = -1;

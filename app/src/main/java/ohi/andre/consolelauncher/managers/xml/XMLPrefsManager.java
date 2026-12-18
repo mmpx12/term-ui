@@ -47,6 +47,7 @@ public class XMLPrefsManager {
 
     static {
         factory = DocumentBuilderFactory.newInstance();
+        Tuils.hardenXmlParser(factory);
         try {
             builder = factory.newDocumentBuilder();
         } catch (ParserConfigurationException e) {}
@@ -215,6 +216,13 @@ public class XMLPrefsManager {
                                     break;
                                 }
                             }
+                        }
+
+                        if(("tui_notification_title".equals(nn) && "T-UI".equals(value))
+                                || ("tui_notification_subtitle".equals(nn) && "T-UI is running".equals(value))) {
+                            value = opt.defaultValue();
+                            ((Element) node).setAttribute(VALUE_ATTRIBUTE, value);
+                            needToWrite = true;
                         }
 
                         element.values.add(nn, value);
@@ -402,6 +410,7 @@ public class XMLPrefsManager {
     public static void writeTo(Document d, File f) {
         try {
             TransformerFactory transformerFactory = TransformerFactory.newInstance();
+            Tuils.hardenTransformer(transformerFactory);
             Transformer transformer = transformerFactory.newTransformer();
 
             DOMSource source = new DOMSource(d);

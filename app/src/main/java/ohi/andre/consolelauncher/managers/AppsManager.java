@@ -170,7 +170,7 @@ public class AppsManager implements XMLPrefsElement {
         intentFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
         intentFilter.addDataScheme("package");
 
-        c.registerReceiver(appsBroadcast, intentFilter);
+        Tuils.registerNotExported(c, appsBroadcast, intentFilter);
     }
 
     public void fill() {
@@ -415,7 +415,7 @@ public class AppsManager implements XMLPrefsElement {
                     query.setPackage(li.componentName.getPackageName());
                     li.setShortcuts(launcherApps.getShortcuts(query, Process.myUserHandle()));
                 } catch (Throwable e) {
-//                    t-ui is not the default launcher
+//                    term-ui is not the default launcher
                     Tuils.log(e);
                 }
 
@@ -1304,6 +1304,12 @@ public class AppsManager implements XMLPrefsElement {
                 for(int count = 0; count < cp.size(); count++) {
                     SuggestedApp app = cp.get(count);
                     if(app.type != NULL && app.app != null) list.add(app.app);
+                }
+                // A new install has no launch counts, so most_used slots stay empty
+                // and the suggestion row shows no apps. Fill the rest from installed apps.
+                for (LaunchInfo info : infos) {
+                    if (list.size() >= 5) break;
+                    if (info != null && !list.contains(info)) list.add(info);
                 }
                 return list;
             }

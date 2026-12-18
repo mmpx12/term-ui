@@ -634,8 +634,13 @@ public class RssManager implements XMLPrefsElement {
             public void run() {
                 super.run();
 
-                if(!Tuils.hasInternetAccess()) {
+                if(!Tuils.hasInternetAccess(context)) {
                     if(force) Tuils.sendOutput(Color.RED, context, R.string.no_internet);
+                    return;
+                }
+
+                if(!Tuils.isWebUrl(feed.url)) {
+                    if(force) Tuils.sendOutput(Color.RED, context, "RSS URL must start with http:// or https://");
                     return;
                 }
 
@@ -714,6 +719,7 @@ public class RssManager implements XMLPrefsElement {
         if(!rssFile.exists()) return false;
 
         DocumentBuilderFactory dbFactory = DocumentBuilderFactory.newInstance();
+        Tuils.hardenXmlParser(dbFactory);
         DocumentBuilder dBuilder = dbFactory.newDocumentBuilder();
 
         Document doc;

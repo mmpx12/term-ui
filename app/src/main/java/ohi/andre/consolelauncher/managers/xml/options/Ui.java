@@ -41,13 +41,13 @@ public enum Ui implements XMLPrefsSave {
 
         @Override
         public String info() {
-            return "If false, the default t-ui font (\"Lucida Console\") will be used for all texts";
+            return "If false, the default term-ui font (\"Lucida Console\") will be used for all texts";
         }
     },
     ram_size {
         @Override
         public String defaultValue() {
-            return "13";
+            return "12";
         }
 
         @Override
@@ -63,7 +63,7 @@ public enum Ui implements XMLPrefsSave {
     battery_size {
         @Override
         public String defaultValue() {
-            return "13";
+            return "12";
         }
 
         @Override
@@ -79,7 +79,7 @@ public enum Ui implements XMLPrefsSave {
     device_size {
         @Override
         public String defaultValue() {
-            return "13";
+            return "12";
         }
 
         @Override
@@ -95,7 +95,7 @@ public enum Ui implements XMLPrefsSave {
     time_size {
         @Override
         public String defaultValue() {
-            return "13";
+            return "12";
         }
 
         @Override
@@ -111,7 +111,7 @@ public enum Ui implements XMLPrefsSave {
     storage_size {
         @Override
         public String defaultValue() {
-            return "13";
+            return "12";
         }
 
         @Override
@@ -127,7 +127,7 @@ public enum Ui implements XMLPrefsSave {
     network_size {
         @Override
         public String defaultValue() {
-            return "13";
+            return "12";
         }
 
         @Override
@@ -143,7 +143,7 @@ public enum Ui implements XMLPrefsSave {
     notes_size {
         @Override
         public String defaultValue() {
-            return "13";
+            return "12";
         }
 
         @Override
@@ -159,7 +159,7 @@ public enum Ui implements XMLPrefsSave {
     input_output_size {
         @Override
         public String defaultValue() {
-            return "15";
+            return "14";
         }
 
         @Override
@@ -377,7 +377,7 @@ public enum Ui implements XMLPrefsSave {
 
         @Override
         public String info() {
-            return "If true, t-ui will run in fullscreen mode";
+            return "If true, term-ui will run in fullscreen mode";
         }
     },
     device_index {
@@ -751,7 +751,7 @@ public enum Ui implements XMLPrefsSave {
     weather_size {
         @Override
         public String defaultValue() {
-            return "13";
+            return "12";
         }
 
         @Override
@@ -799,7 +799,7 @@ public enum Ui implements XMLPrefsSave {
     unlock_size {
         @Override
         public String defaultValue() {
-            return "13";
+            return "12";
         }
 
         @Override

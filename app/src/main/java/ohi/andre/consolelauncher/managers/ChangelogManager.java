@@ -50,7 +50,7 @@ public class ChangelogManager {
                 public void run() {
                     super.run();
 
-                    if (!Tuils.hasInternetAccess()) {
+                    if (!Tuils.hasInternetAccess(context)) {
                         if(force) Tuils.sendOutput(context, R.string.no_internet);
                         return;
                     }

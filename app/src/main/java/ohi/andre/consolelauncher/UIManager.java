@@ -184,7 +184,7 @@ public class UIManager implements OnTouchListener {
             if(batteryFormat == null) {
                 batteryFormat = XMLPrefsManager.get(Behavior.battery_format);
 
-                Intent intent = mContext.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                Intent intent = Tuils.stickyBroadcast(mContext, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
                 if(intent == null) charging = false;
                 else {
                     int plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
@@ -645,12 +645,16 @@ public class UIManager implements OnTouchListener {
         String url;
 
         public WeatherRunnable() {
+            key = XMLPrefsManager.get(Behavior.weather_key);
+            if (key != null) key = key.trim();
+            if (key == null || key.length() == 0) {
+                key = null;
+                return;
+            }
 
             if(XMLPrefsManager.wasChanged(Behavior.weather_key, false)) {
                 weatherDelay = XMLPrefsManager.getInt(Behavior.weather_update_time);
-                key = XMLPrefsManager.get(Behavior.weather_key);
             } else {
-                key = Behavior.weather_key.defaultValue();
                 weatherDelay = 60 * 60;
             }
             weatherDelay *= 1000;
@@ -703,6 +707,8 @@ public class UIManager implements OnTouchListener {
 
         @Override
         public void run() {
+            if (key == null || key.length() == 0) return;
+
             weatherPerformedStartupRun = true;
             if(!fixedLocation) setUrl(lastLatitude, lastLongitude);
 
@@ -1578,7 +1584,7 @@ public class UIManager implements OnTouchListener {
             }
         };
 
-        mContext.getApplicationContext().registerReceiver(lockReceiver, theFilter);
+        Tuils.registerNotExported(mContext.getApplicationContext(), lockReceiver, theFilter);
     }
 
     private void unregisterLockReceiver() {

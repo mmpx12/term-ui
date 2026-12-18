@@ -53,6 +53,8 @@ public class TuixtActivity extends Activity {
 
     public static String ERROR_KEY = "error";
 
+    private static final int MAX_READ_CHARS = 512 * 1024;
+
     private EditText inputView;
     private EditText fileView;
     private TextView outputView;
@@ -68,10 +70,12 @@ public class TuixtActivity extends Activity {
         final Intent intent = getIntent();
 
         String path = intent.getStringExtra(PATH);
-        if(path == null) {
-            Uri uri = intent.getData();
-            File file = new File(uri.getPath());
-            path = file.getAbsolutePath();
+        if(path == null && intent.getData() != null) {
+            path = intent.getData().getPath();
+        }
+        if(path == null || path.length() == 0) {
+            finish();
+            return;
         }
 
         final File file = new File(path);
@@ -195,22 +199,35 @@ public class TuixtActivity extends Activity {
             public void run() {
                 super.run();
 
+                BufferedReader reader = null;
                 try {
-                    BufferedReader reader = new BufferedReader(new FileReader(file));
+                    reader = new BufferedReader(new FileReader(file));
 
                     final StringBuilder builder = new StringBuilder();
                     String line, lastLine = null;
+                    int chars = 0;
+                    boolean truncated = false;
                     while( (line = reader.readLine()) != null) {
+                        int extra = line.length() + (lastLine != null ? 1 : 0);
+                        if(chars + extra > MAX_READ_CHARS) {
+                            truncated = true;
+                            break;
+                        }
                         if(lastLine != null) {
                             builder.append(Tuils.NEWLINE);
                         }
                         builder.append(line);
                         lastLine = line;
+                        chars += extra;
                     }
 
+                    final boolean wasTruncated = truncated;
                     runOnUiThread(() -> {
                         try {
                             fileView.setText(builder.toString());
+                            if(wasTruncated) {
+                                Toast.makeText(TuixtActivity.this, R.string.tuixt_error, Toast.LENGTH_LONG).show();
+                            }
                         } catch (OutOfMemoryError e) {
                             fileView.setText(Tuils.EMPTYSTRING);
                             Toast.makeText(TuixtActivity.this, R.string.tuixt_error, Toast.LENGTH_LONG).show();
@@ -228,6 +245,12 @@ public class TuixtActivity extends Activity {
                         fileView.setText(Tuils.EMPTYSTRING);
                         Toast.makeText(TuixtActivity.this, R.string.tuixt_error, Toast.LENGTH_LONG).show();
                     });
+                } finally {
+                    if(reader != null) {
+                        try {
+                            reader.close();
+                        } catch (Exception ignored) {}
+                    }
                 }
             }
         }.start();

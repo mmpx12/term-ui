@@ -292,7 +292,7 @@ public class NotesManager {
 
 //                    www.
                     if(g.startsWith("w")) {
-                        g = "http://" + g;
+                        g = "https://" + g;
                     }
 
                     Uri u = Uri.parse(g);

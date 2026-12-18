@@ -1,0 +1,15 @@
+
+
+
+
+pg=ping -c3 1.1
+
+
+news=exec am start --user 0 -a android.intent.action.VIEW -n org.mozilla.firefox/.App -d
+
+
+
+
+
+cs=cat course.txt
+twitter=x

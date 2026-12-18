@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<APPS>
+<default_app_n1 value="most_used"/>
+<default_app_n2 value="most_used"/>
+<default_app_n3 value="com.android.music.MusicBrowserActivity"/>
+<default_app_n4 value="com.termux.app.TermuxActivity"/>
+<default_app_n5 value="null"/>
+<default_app_n6 value="null"/>
+<app_groups_sorting value="3"/>
+<com.oneplus.backuprestore-com.oplus.phoneclone.PhoneCloneMainActivity show="false"/>
+</APPS>

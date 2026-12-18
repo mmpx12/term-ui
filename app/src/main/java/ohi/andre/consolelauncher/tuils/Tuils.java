@@ -12,6 +12,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -22,6 +23,10 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.location.Address;
 import android.location.Geocoder;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -33,6 +38,7 @@ import android.provider.Settings;
 import androidx.core.content.FileProvider;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import android.telephony.TelephonyManager;
+
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -69,19 +75,20 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.channels.Channels;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.NoSuchElementException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
@@ -280,7 +287,7 @@ public class Tuils {
             iFilter.addAction(Intent.ACTION_POWER_CONNECTED);
             iFilter.addAction(Intent.ACTION_POWER_DISCONNECTED);
 
-            context.registerReceiver(batteryReceiver, iFilter);
+            registerNotExported(context, batteryReceiver, iFilter);
 
             batteryUpdate = listener;
         } catch (Exception e) {
@@ -924,17 +931,33 @@ public class Tuils {
         }
     }
 
+    private static final HashMap<String, List<String>> PACKAGE_CLASS_CACHE = new HashMap<>();
+
     public static List<String> getClassesInPackage(String packageName, Context c) throws IOException {
+        synchronized (PACKAGE_CLASS_CACHE) {
+            List<String> cached = PACKAGE_CLASS_CACHE.get(packageName);
+            if (cached != null) return new ArrayList<>(cached);
+        }
+
         List<String> classes = new ArrayList<>();
         String packageCodePath = c.getPackageCodePath();
         DexFile df = new DexFile(packageCodePath);
-        for (Enumeration<String> iter = df.entries(); iter.hasMoreElements(); ) {
-            String className = iter.nextElement();
-            if (className.contains(packageName) && !className.contains("$")) {
-                classes.add(className.substring(className.lastIndexOf(".") + 1, className.length()));
+        try {
+            for (Enumeration<String> iter = df.entries(); iter.hasMoreElements(); ) {
+                String className = iter.nextElement();
+                if (className.contains(packageName) && !className.contains("$")) {
+                    classes.add(className.substring(className.lastIndexOf(".") + 1, className.length()));
+                }
+            }
+        } finally {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                df.close();
             }
         }
 
+        synchronized (PACKAGE_CLASS_CACHE) {
+            PACKAGE_CLASS_CACHE.put(packageName, new ArrayList<>(classes));
+        }
         return classes;
     }
 
@@ -1090,6 +1113,7 @@ public class Tuils {
     public static String nodeToString(Node node) {
         try {
             TransformerFactory transfac = TransformerFactory.newInstance();
+            hardenTransformer(transfac);
             Transformer trans = transfac.newTransformer();
             trans.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
             trans.setOutputProperty(OutputKeys.INDENT, "yes");
@@ -1157,13 +1181,28 @@ public class Tuils {
         }
     }
 
-    public static boolean hasInternetAccess() {
-        try {
-            HttpURLConnection urlc = (HttpURLConnection) (new URL("https://clients3.google.com/generate_204").openConnection());
-            return (urlc.getResponseCode() == 204 && urlc.getContentLength() == 0);
-        } catch (IOException e) {
-            return false;
+    public static boolean isWebUrl(String url) {
+        if (url == null) return false;
+        String value = url.trim().toLowerCase(Locale.US);
+        return value.startsWith("https://") || value.startsWith("http://");
+    }
+
+    public static boolean hasInternetAccess(Context context) {
+        if (context == null) return false;
+        ConnectivityManager manager = (ConnectivityManager) context.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (manager == null) return false;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Network network = manager.getActiveNetwork();
+            if (network == null) return false;
+            NetworkCapabilities capabilities = manager.getNetworkCapabilities(network);
+            return capabilities != null
+                    && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
         }
+
+        NetworkInfo info = manager.getActiveNetworkInfo();
+        return info != null && info.isConnected();
     }
 
     public static <T> T getDefaultValue(Class<T> clazz) {
@@ -1339,14 +1378,7 @@ public class Tuils {
 
         intent.setDataAndType(u, mimetype);
 
-        int flags;
-        if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION;
-        } else {
-            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-        }
-
-        intent.addFlags(flags);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
         return intent;
     }
@@ -1475,11 +1507,117 @@ public class Tuils {
     private static final int FILEUPDATE_DELAY = 100;
     private static File folder = null;
 
+    private static final String[] DEFAULT_CONFIG = {
+            "alias.txt", "apps.xml", "behavior.xml", "cmd.xml", "htmlextract.xml",
+            "notes.xml", "notifications.xml", "regex.xml", "reply.xml", "rss.xml",
+            "suggestions.xml", "theme.xml", "toolbar.xml", "ui.xml"
+    };
+
     public static void init(Context context) {
         if (folder != null) return;
         folder = context.getExternalFilesDir(null);
         if (folder == null) {
             folder = context.getFilesDir();
+        }
+        if (folder != null) {
+            seedDefaultConfig(context, folder);
+            shrinkShippedFontSizes(context, folder);
+            restoreWeatherKey(context, folder);
+        }
+    }
+
+    // One pass for installs that already copied the previous defaults.
+    // Only the old shipped numbers change, so a custom size stays put.
+    private static void shrinkShippedFontSizes(Context context, File folder) {
+        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences("termui_seed", Context.MODE_PRIVATE);
+        if (prefs.getBoolean("font_minus_one", false)) return;
+
+        File ui = new File(folder, "ui.xml");
+        File suggestions = new File(folder, "suggestions.xml");
+        if (!ui.isFile() || !suggestions.isFile()) return;
+
+        boolean ok = true;
+        String[] status = {
+                "ram_size", "battery_size", "device_size", "time_size", "storage_size",
+                "network_size", "notes_size", "weather_size", "unlock_size"
+        };
+        for (String tag : status) {
+            if (!replaceSize(ui, tag, "13", "12")) ok = false;
+        }
+        if (!replaceSize(ui, "input_output_size", "15", "14")) ok = false;
+        if (!replaceSize(suggestions, "suggestions_size", "12", "11")) ok = false;
+        if (ok) prefs.edit().putBoolean("font_minus_one", true).apply();
+    }
+
+    // Installs that already copied the blank key get the v6.15 key back once.
+    private static void restoreWeatherKey(Context context, File folder) {
+        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences("termui_seed", Context.MODE_PRIVATE);
+        if (prefs.getBoolean("weather_key_restored", false)) return;
+        File behavior = new File(folder, "behavior.xml");
+        if (!behavior.isFile()) return;
+        String key = ohi.andre.consolelauncher.managers.xml.options.Behavior.weather_key.defaultValue();
+        if (replaceSize(behavior, "weather_key", "", key)) {
+            prefs.edit().putBoolean("weather_key_restored", true).apply();
+        }
+    }
+
+    private static boolean replaceSize(File file, String tag, String from, String to) {
+        FileInputStream in = null;
+        FileOutputStream out = null;
+        try {
+            in = new FileInputStream(file);
+            byte[] data = new byte[(int) file.length()];
+            int offset = 0;
+            int read;
+            while (offset < data.length && (read = in.read(data, offset, data.length - offset)) > 0) {
+                offset += read;
+            }
+            String text = new String(data, 0, offset, StandardCharsets.UTF_8);
+            Matcher matcher = Pattern.compile("(<" + tag + "\\b[^>]*\\bvalue=\")" + from + "(\")").matcher(text);
+            if (!matcher.find()) return true;
+            String updated = matcher.replaceAll("$1" + to + "$2");
+            out = new FileOutputStream(file);
+            out.write(updated.getBytes(StandardCharsets.UTF_8));
+            return true;
+        } catch (IOException e) {
+            return false;
+        } finally {
+            try { if (in != null) in.close(); } catch (IOException ignored) {}
+            try { if (out != null) out.close(); } catch (IOException ignored) {}
+        }
+    }
+
+    private static void seedDefaultConfig(Context context, File folder) {
+        SharedPreferences prefs = context.getApplicationContext().getSharedPreferences("termui_seed", Context.MODE_PRIVATE);
+        if (prefs.getBoolean("defaults_applied", false)) return;
+        if (!folder.exists() && !folder.mkdirs()) return;
+
+        boolean copied = true;
+        for (String name : DEFAULT_CONFIG) {
+            if (!copyAsset(context, "default_config/" + name, new File(folder, name))) copied = false;
+        }
+        if (copied) prefs.edit().putBoolean("defaults_applied", true).apply();
+    }
+
+    private static boolean copyAsset(Context context, String asset, File dest) {
+        InputStream in = null;
+        OutputStream out = null;
+        try {
+            in = context.getAssets().open(asset);
+            out = new FileOutputStream(dest);
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+            return true;
+        } catch (IOException e) {
+            return false;
+        } finally {
+            try {
+                if (in != null) in.close();
+            } catch (IOException ignored) {}
+            try {
+                if (out != null) out.close();
+            } catch (IOException ignored) {}
         }
     }
 
@@ -1578,6 +1716,52 @@ public class Tuils {
             return flags | android.app.PendingIntent.FLAG_IMMUTABLE;
         }
         return flags;
+    }
+
+    public static void registerNotExported(Context context, BroadcastReceiver receiver, IntentFilter filter) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            context.registerReceiver(receiver, filter);
+        }
+    }
+
+    public static Intent stickyBroadcast(Context context, IntentFilter filter) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return context.registerReceiver(null, filter, Context.RECEIVER_NOT_EXPORTED);
+        }
+        return context.registerReceiver(null, filter);
+    }
+
+    public static void hardenXmlParser(DocumentBuilderFactory factory) {
+        setXmlFeature(factory, "http://apache.org/xml/features/disallow-doctype-decl", true);
+        setXmlFeature(factory, "http://xml.org/sax/features/external-general-entities", false);
+        setXmlFeature(factory, "http://xml.org/sax/features/external-parameter-entities", false);
+        setXmlFeature(factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        try {
+            factory.setXIncludeAware(false);
+        } catch (Exception ignored) {}
+        try {
+            factory.setExpandEntityReferences(false);
+        } catch (Exception ignored) {}
+    }
+
+    public static void hardenTransformer(TransformerFactory factory) {
+        try {
+            factory.setFeature("http://javax.xml.XMLConstants/feature/secure-processing", true);
+        } catch (Exception ignored) {}
+        try {
+            factory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "");
+        } catch (Exception ignored) {}
+        try {
+            factory.setAttribute("http://javax.xml.XMLConstants/property/accessExternalStylesheet", "");
+        } catch (Exception ignored) {}
+    }
+
+    private static void setXmlFeature(DocumentBuilderFactory factory, String name, boolean value) {
+        try {
+            factory.setFeature(name, value);
+        } catch (Exception ignored) {}
     }
 
     public static int nOfBytes(File file) {
