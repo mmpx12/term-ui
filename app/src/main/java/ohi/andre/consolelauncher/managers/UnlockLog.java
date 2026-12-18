@@ -18,8 +18,10 @@ import ohi.andre.consolelauncher.tuils.Tuils;
  */
 public final class UnlockLog {
 
-    public static final int MAX_STORED = 50;
+    public static final int DEFAULT_MAX = 50;
+    public static final int HARD_MAX = 1000;
     public static final String FILE_NAME = "unlocks.txt";
+    private static final String MAX_FILE_NAME = "unlock-max.txt";
 
     private UnlockLog() {}
 
@@ -27,6 +29,12 @@ public final class UnlockLog {
         File folder = Tuils.getFolder();
         if (folder == null) return null;
         return new File(folder, FILE_NAME);
+    }
+
+    private static File maxFile() {
+        File folder = Tuils.getFolder();
+        if (folder == null) return null;
+        return new File(folder, MAX_FILE_NAME);
     }
 
     public static synchronized List<Long> read() {
@@ -38,7 +46,7 @@ public final class UnlockLog {
         try {
             reader = new BufferedReader(new FileReader(file));
             String line;
-            while ((line = reader.readLine()) != null && times.size() < MAX_STORED) {
+            while ((line = reader.readLine()) != null && times.size() < max()) {
                 line = line.trim();
                 if (line.length() == 0) continue;
                 try {
@@ -57,7 +65,50 @@ public final class UnlockLog {
     public static synchronized void add(long time) {
         List<Long> times = read();
         times.add(0, time);
-        while (times.size() > MAX_STORED) times.remove(times.size() - 1);
+        int max = max();
+        while (times.size() > max) times.remove(times.size() - 1);
+        write(times);
+    }
+
+    public static synchronized int max() {
+        File file = maxFile();
+        if (file == null || !file.isFile()) return DEFAULT_MAX;
+        BufferedReader reader = null;
+        try {
+            reader = new BufferedReader(new FileReader(file));
+            String line = reader.readLine();
+            if (line == null) return DEFAULT_MAX;
+            int value = Integer.parseInt(line.trim());
+            if (value < 1) return DEFAULT_MAX;
+            return Math.min(value, HARD_MAX);
+        } catch (Exception ignored) {
+            return DEFAULT_MAX;
+        } finally {
+            try {
+                if (reader != null) reader.close();
+            } catch (IOException ignored) {}
+        }
+    }
+
+    public static synchronized void setMax(int value) {
+        int max = Math.max(1, Math.min(value, HARD_MAX));
+        File file = maxFile();
+        if (file == null) return;
+        File folder = file.getParentFile();
+        if (folder != null && !folder.exists() && !folder.mkdirs()) return;
+        BufferedWriter writer = null;
+        try {
+            writer = new BufferedWriter(new FileWriter(file, false));
+            writer.write(Integer.toString(max));
+            writer.newLine();
+        } catch (IOException ignored) {
+            return;
+        } finally {
+            try {
+                if (writer != null) writer.close();
+            } catch (IOException ignored) {}
+        }
+        List<Long> times = read();
         write(times);
     }
 
@@ -66,6 +117,7 @@ public final class UnlockLog {
         if (times.isEmpty()) return "No unlocks recorded";
 
         int count = limit <= 0 ? times.size() : Math.min(limit, times.size());
+        count = Math.min(count, max());
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < count; i++) {
             if (i > 0) builder.append('\n');

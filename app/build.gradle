@@ -55,7 +55,8 @@ def assemblingFdroidRelease = requestedTasks.any {
     it == "assemblefdroidrelease" || it.endsWith(":assemblefdroidrelease")
 }
 
-if (assemblingFdroidRelease && !project.hasProperty("skipVersionBump")) {
+if (assemblingFdroidRelease && !project.hasProperty("skipVersionBump") && System.getProperty("termui.versionBumped") == null) {
+    System.setProperty("termui.versionBumped", "1")
     int code = Integer.parseInt(versionProps.getProperty("VERSION_CODE", "303")) + 1
     String name = nextVersionName(versionProps.getProperty("VERSION_NAME", "v6g"))
     versionProps.setProperty("VERSION_CODE", Integer.toString(code))

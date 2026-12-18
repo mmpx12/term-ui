@@ -239,7 +239,7 @@
         \n$ brightness [0-100]</string>
     <string name="help_clear">Clear the screen</string>
     <string name="help_storage">Open the All files access setting. This is not the Storage row in the app permission list.</string>
-    <string name="help_unlock">-list [count] -> print unlock times. Without a count, print all of them (up to 50, kept in unlocks.txt). The status line still shows the last 3.</string>
+    <string name="help_unlock">-list [count] -> print unlock times. Without a count, print every stored unlock.\n-set-max [count] -> raise or lower how many unlocks are kept (1 to 1000). The status line shows today\'s count over that max, and still lists the last 3 times.</string>
     <string name="help_calc" formatted="false">Perform basic operations (+ - * / % ^ sqrt)
         \nExample:
         \n\n$ calc 4+2-5

@@ -244,6 +244,10 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
         addRuntimePermission(need, Manifest.permission.CALL_PHONE);
         addRuntimePermission(need, Manifest.permission.SEND_SMS);
         addRuntimePermission(need, Manifest.permission.READ_CONTACTS);
+        addRuntimePermission(need, Manifest.permission.ACCESS_FINE_LOCATION);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            addRuntimePermission(need, Manifest.permission.NEARBY_WIFI_DEVICES);
+        }
         if (!need.isEmpty()) {
             ActivityCompat.requestPermissions(this, need.toArray(new String[0]), PHONE_SMS_PERMISSION);
         }

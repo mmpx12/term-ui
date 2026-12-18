@@ -33,6 +33,36 @@ public class unlock extends ParamCommand {
             public String onArgNotFound(ExecutePack pack, int index) {
                 return "Usage: unlock -list [count]. Omit the count to print every stored unlock.";
             }
+        },
+        set_max {
+            @Override
+            public String label() {
+                return Tuils.MINUS + "set-max";
+            }
+
+            @Override
+            public int[] args() {
+                return new int[] {CommandAbstraction.INT};
+            }
+
+            @Override
+            public String exec(ExecutePack pack) {
+                pack.get();
+                int max = pack.getInt();
+                if (max < 1) return "The unlock list max has to be at least 1.";
+                UnlockLog.setMax(max);
+                return "Unlock list max is " + UnlockLog.max() + ". The status line uses that number after the slash.";
+            }
+
+            @Override
+            public String onNotArgEnough(ExecutePack pack, int n) {
+                return "Usage: unlock -set-max [count]. Current max is " + UnlockLog.max() + ".";
+            }
+
+            @Override
+            public String onArgNotFound(ExecutePack pack, int index) {
+                return "Usage: unlock -set-max [count]. Current max is " + UnlockLog.max() + ".";
+            }
         };
 
         @Override

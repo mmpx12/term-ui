@@ -16,6 +16,9 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
 import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
@@ -527,14 +530,9 @@ public class UIManager implements OnTouchListener {
             }
 
 //            wifi
-            boolean wifiOn = connectivityManager.getNetworkInfo(ConnectivityManager.TYPE_WIFI).isConnected();
-            String wifiName = null;
-            if (wifiOn) {
-                WifiInfo connectionInfo = wifiManager.getConnectionInfo();
-                if (connectionInfo != null) {
-                    wifiName = connectionInfo.getSSID();
-                }
-            }
+            boolean wifiOn = wifiConnected();
+            String wifiName = wifiOn ? currentWifiSsid() : null;
+            if (wifiOn && wifiName == null) askWifiNamePermission();
 
 //            mobile data
             boolean mobileOn = false;
@@ -566,7 +564,7 @@ public class UIManager implements OnTouchListener {
             copy = w2.matcher(copy).replaceAll(wifiOn ? ON : OFF);
             copy = w3.matcher(copy).replaceAll(wifiOn ? _true : _false);
             copy = w4.matcher(copy).replaceAll(wifiOn ? TRUE : FALSE);
-            copy = wn.matcher(copy).replaceAll(wifiName != null ? wifiName.replaceAll("\"", Tuils.EMPTYSTRING) : "null");
+            copy = wn.matcher(copy).replaceAll(wifiName != null ? java.util.regex.Matcher.quoteReplacement(wifiName) : "null");
             copy = d0.matcher(copy).replaceAll(mobileOn ? one : zero);
             copy = d1.matcher(copy).replaceAll(mobileOn ? on : off);
             copy = d2.matcher(copy).replaceAll(mobileOn ? ON : OFF);
@@ -584,6 +582,69 @@ public class UIManager implements OnTouchListener {
 
             updateText(Label.network, Tuils.span(mContext, copy, color, labelSizes[Label.network.ordinal()]));
             handler.postDelayed(this, updateTime);
+        }
+
+        private boolean askedWifiName;
+
+        private boolean wifiConnected() {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    Network network = connectivityManager.getActiveNetwork();
+                    if (network == null) return false;
+                    NetworkCapabilities caps = connectivityManager.getNetworkCapabilities(network);
+                    return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+                }
+                NetworkInfo info = connectivityManager.getNetworkInfo(ConnectivityManager.TYPE_WIFI);
+                return info != null && info.isConnected();
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        private String currentWifiSsid() {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Network network = connectivityManager.getActiveNetwork();
+                    if (network != null) {
+                        NetworkCapabilities caps = connectivityManager.getNetworkCapabilities(network);
+                        if (caps != null && caps.getTransportInfo() instanceof WifiInfo) {
+                            String ssid = cleanSsid(((WifiInfo) caps.getTransportInfo()).getSSID());
+                            if (ssid != null) return ssid;
+                        }
+                    }
+                }
+                if (wifiManager != null) {
+                    WifiInfo info = wifiManager.getConnectionInfo();
+                    if (info != null) return cleanSsid(info.getSSID());
+                }
+            } catch (Exception ignored) {}
+            return null;
+        }
+
+        private String cleanSsid(String ssid) {
+            if (ssid == null) return null;
+            if (ssid.startsWith("\"") && ssid.endsWith("\"") && ssid.length() >= 2) {
+                ssid = ssid.substring(1, ssid.length() - 1);
+            }
+            if (ssid.length() == 0 || "<unknown ssid>".equals(ssid) || "0x".equalsIgnoreCase(ssid)) return null;
+            return ssid;
+        }
+
+        private void askWifiNamePermission() {
+            if (askedWifiName || !(mContext instanceof Activity)) return;
+            askedWifiName = true;
+            Activity activity = (Activity) mContext;
+            java.util.ArrayList<String> need = new java.util.ArrayList<>();
+            if (androidx.core.content.ContextCompat.checkSelfPermission(activity, android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                need.add(android.Manifest.permission.ACCESS_FINE_LOCATION);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && androidx.core.content.ContextCompat.checkSelfPermission(activity, android.Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
+                need.add(android.Manifest.permission.NEARBY_WIFI_DEVICES);
+            }
+            if (!need.isEmpty()) {
+                androidx.core.app.ActivityCompat.requestPermissions(activity, need.toArray(new String[0]), LauncherActivity.PHONE_SMS_PERMISSION);
+            }
         }
 
         private String apply(int depth, String s, boolean[] on, Pattern... ps) {
@@ -1717,15 +1778,12 @@ public class UIManager implements OnTouchListener {
 
         Matcher m = advancement.matcher(cp);
         if(m.find()) {
-            int denominator = Integer.parseInt(m.group(1));
+            int denominator = UnlockLog.max();
             String divider = m.group(2);
+            if (divider == null) divider = "/";
+            int numerator = unlockTimes;
 
-            long lastCycleStart = nextUnlockCycleRestart - cycleDuration;
-
-            int elapsed = (int) (System.currentTimeMillis() - lastCycleStart);
-            int numerator = denominator * elapsed / cycleDuration;
-
-            cp = m.replaceAll(numerator + divider + denominator);
+            cp = m.replaceAll(numerator + java.util.regex.Matcher.quoteReplacement(divider) + denominator);
         }
 
         CharSequence s = Tuils.span(mContext, cp, unlockColor, labelSizes[Label.unlock.ordinal()]);
