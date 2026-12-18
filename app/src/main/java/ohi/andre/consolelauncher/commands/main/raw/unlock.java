@@ -20,8 +20,9 @@ public class unlock extends ParamCommand {
 
             @Override
             public String exec(ExecutePack pack) {
-                pack.get();
-                return UnlockLog.format(pack.context, pack.getInt());
+                Object value = pack.get();
+                int count = value instanceof Integer ? (Integer) value : 0;
+                return UnlockLog.format(pack.context, count);
             }
 
             @Override
@@ -47,8 +48,11 @@ public class unlock extends ParamCommand {
 
             @Override
             public String exec(ExecutePack pack) {
-                pack.get();
-                int max = pack.getInt();
+                Object value = pack.get();
+                if (!(value instanceof Integer)) {
+                    return "Usage: unlock -set-max [count]. Current max is " + UnlockLog.max() + ".";
+                }
+                int max = (Integer) value;
                 if (max < 1) return "The unlock list max has to be at least 1.";
                 UnlockLog.setMax(max);
                 return "Unlock list max is " + UnlockLog.max() + ". The status line uses that number after the slash.";
