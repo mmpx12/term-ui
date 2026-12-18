@@ -55,7 +55,20 @@ def assemblingFdroidRelease = requestedTasks.any {
     it == "assemblefdroidrelease" || it.endsWith(":assemblefdroidrelease")
 }
 
-if (assemblingFdroidRelease && !project.hasProperty("skipVersionBump") && System.getProperty("termui.versionBumped") == null) {
+def gitStatus = {
+    try {
+        def proc = ["git", "status", "--porcelain"].execute(null, rootProject.projectDir)
+        def out = new StringBuilder()
+        def err = new StringBuilder()
+        proc.waitForProcessOutput(out, err)
+        if (proc.exitValue() != 0) return ""
+        return out.toString().trim()
+    } catch (Exception ignored) {
+        return ""
+    }
+}
+
+if (assemblingFdroidRelease && !project.hasProperty("skipVersionBump") && System.getProperty("termui.versionBumped") == null && gitStatus()) {
     System.setProperty("termui.versionBumped", "1")
     int code = Integer.parseInt(versionProps.getProperty("VERSION_CODE", "303")) + 1
     String name = nextVersionName(versionProps.getProperty("VERSION_NAME", "v6g"))
