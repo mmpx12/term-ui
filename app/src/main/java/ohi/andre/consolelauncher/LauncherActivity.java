@@ -540,7 +540,10 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
     protected void onStart() {
         super.onStart();
 
-        if (ui != null) ui.onStart(openKeyboardOnStart);
+        if (ui != null) {
+            ui.onStart(openKeyboardOnStart);
+            ui.onHostVisible();
+        }
     }
 
     @Override
@@ -554,6 +557,7 @@ public class LauncherActivity extends AppCompatActivity implements Reloadable {
     protected void onPause() {
         super.onPause();
 
+        if (ui != null) ui.onHostPause();
         if (ui != null && main != null) {
             ui.pause();
             main.dispose();

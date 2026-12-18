@@ -1726,6 +1726,16 @@ public class Tuils {
         }
     }
 
+    // SCREEN_OFF and USER_PRESENT are sent by the system, not by this app.
+    // A not-exported receiver on Android 13+ never sees them.
+    public static void registerSystem(Context context, BroadcastReceiver receiver, IntentFilter filter) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+        } else {
+            context.registerReceiver(receiver, filter);
+        }
+    }
+
     public static Intent stickyBroadcast(Context context, IntentFilter filter) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             return context.registerReceiver(null, filter, Context.RECEIVER_NOT_EXPORTED);

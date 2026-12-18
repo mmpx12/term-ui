@@ -21,6 +21,8 @@ import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
+import android.os.PowerManager;
+import android.app.KeyguardManager;
 import androidx.core.app.ActivityCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import androidx.core.view.GestureDetectorCompat;
@@ -1574,11 +1576,32 @@ public class UIManager implements OnTouchListener {
             public void onReceive(Context context, Intent intent) {
                 String strAction = intent.getAction();
                 if (Intent.ACTION_USER_PRESENT.equals(strAction)) onUnlock();
-                else if (Intent.ACTION_SCREEN_OFF.equals(strAction)) onLock();
+                else if (Intent.ACTION_SCREEN_OFF.equals(strAction)) {
+                    sawLock = true;
+                    onLock();
+                }
             }
         };
 
-        Tuils.registerNotExported(mContext.getApplicationContext(), lockReceiver, theFilter);
+        Tuils.registerSystem(mContext.getApplicationContext(), lockReceiver, theFilter);
+    }
+
+    private boolean sawLock = false;
+
+    public void onHostPause() {
+        PowerManager power = (PowerManager) mContext.getSystemService(Context.POWER_SERVICE);
+        KeyguardManager keyguard = (KeyguardManager) mContext.getSystemService(Context.KEYGUARD_SERVICE);
+        boolean interactive = power == null || power.isInteractive();
+        boolean locked = keyguard != null && keyguard.isKeyguardLocked();
+        if (!interactive || locked) sawLock = true;
+    }
+
+    public void onHostVisible() {
+        if (!sawLock || lastUnlocks == null) return;
+        KeyguardManager keyguard = (KeyguardManager) mContext.getSystemService(Context.KEYGUARD_SERVICE);
+        if (keyguard != null && keyguard.isKeyguardLocked()) return;
+        sawLock = false;
+        onUnlock();
     }
 
     private void unregisterLockReceiver() {
