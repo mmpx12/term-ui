@@ -53,7 +53,8 @@ public class tui extends ParamCommand {
             @Override
             public String exec(ExecutePack pack) {
                 MainPack info = (MainPack) pack;
-                return "Version:" + Tuils.SPACE + BuildConfig.VERSION_NAME + " (code: " + BuildConfig.VERSION_CODE + ")" +
+                return "Version:" + Tuils.SPACE + BuildConfig.VERSION_NAME +
+                        Tuils.NEWLINE + "Version code:" + Tuils.SPACE + BuildConfig.VERSION_CODE +
                         Tuils.NEWLINE + BuildConfig.GIT_COMMIT + Tuils.SPACE + BuildConfig.GIT_MESSAGE +
                         (BuildConfig.DEBUG ? Tuils.NEWLINE + BuildConfig.BUILD_TYPE : Tuils.EMPTYSTRING) +
                         Tuils.NEWLINE + Tuils.NEWLINE + info.res.getString(R.string.output_about);

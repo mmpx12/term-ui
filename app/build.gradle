@@ -28,16 +28,15 @@ if (versionFile.exists()) {
 }
 
 def nextVersionName = { String current ->
-    def matcher = (current =~ /^v(\d+)([a-z])$/)
-    if (matcher.matches()) {
-        int major = Integer.parseInt(matcher.group(1))
-        char letter = matcher.group(2).charAt(0)
-        if (letter < ('z' as char)) {
-            return "v" + major + ((char) (letter + 1))
-        }
-        return "v" + (major + 1) + "a"
+    def dotted = (current =~ /^v(\d+)f\.(\d+)\.(\d+)$/)
+    if (dotted.matches()) {
+        int major = Integer.parseInt(dotted.group(1))
+        int minor = Integer.parseInt(dotted.group(2))
+        int patch = Integer.parseInt(dotted.group(3)) + 1
+        return "v" + major + "f." + minor + "." + patch
     }
-    return current
+    // v6f, v6g, v6i and any other fork label start the dotted line.
+    return "v6f.0.1"
 }
 
 def runGit = { List<String> args ->
