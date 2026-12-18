@@ -2,7 +2,7 @@ package ohi.andre.consolelauncher;
 
 import android.app.Activity;
 import android.app.ActivityManager;
-import android.app.KeyguardManager;
+
 import android.app.admin.DevicePolicyManager;
 import android.bluetooth.BluetoothAdapter;
 import android.content.BroadcastReceiver;
@@ -63,6 +63,7 @@ import ohi.andre.consolelauncher.managers.HTMLExtractManager;
 import ohi.andre.consolelauncher.managers.NotesManager;
 import ohi.andre.consolelauncher.managers.TerminalManager;
 import ohi.andre.consolelauncher.managers.TimeManager;
+import ohi.andre.consolelauncher.managers.UnlockLog;
 import ohi.andre.consolelauncher.managers.TuiLocationManager;
 import ohi.andre.consolelauncher.managers.suggestions.SuggestionTextWatcher;
 import ohi.andre.consolelauncher.managers.suggestions.SuggestionsManager;
@@ -1275,10 +1276,7 @@ public class UIManager implements OnTouchListener {
                 if(s == null || s.length() == 0) s = "1";
 
                 lastUnlocks = new long[Integer.parseInt(s)];
-
-                for(int c = 0; c < lastUnlocks.length; c++) {
-                    lastUnlocks[c] = -1;
-                }
+                loadUnlockDisplay();
 
                 registerLockReceiver();
                 handler.post(unlockTimeRunnable);
@@ -1568,7 +1566,6 @@ public class UIManager implements OnTouchListener {
 
         final IntentFilter theFilter = new IntentFilter();
 
-        theFilter.addAction(Intent.ACTION_SCREEN_ON);
         theFilter.addAction(Intent.ACTION_SCREEN_OFF);
         theFilter.addAction(Intent.ACTION_USER_PRESENT);
 
@@ -1576,11 +1573,8 @@ public class UIManager implements OnTouchListener {
             @Override
             public void onReceive(Context context, Intent intent) {
                 String strAction = intent.getAction();
-
-                KeyguardManager myKM = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
-                if(strAction.equals(Intent.ACTION_USER_PRESENT) || strAction.equals(Intent.ACTION_SCREEN_OFF) || strAction.equals(Intent.ACTION_SCREEN_ON)  )
-                    if(myKM.inKeyguardRestrictedInputMode()) onLock();
-                    else onUnlock();
+                if (Intent.ACTION_USER_PRESENT.equals(strAction)) onUnlock();
+                else if (Intent.ACTION_SCREEN_OFF.equals(strAction)) onLock();
             }
         };
 
@@ -1615,14 +1609,22 @@ public class UIManager implements OnTouchListener {
 //    2 - ...
     private long[] lastUnlocks;
 
+    private void loadUnlockDisplay() {
+        if (lastUnlocks == null) return;
+        List<Long> times = UnlockLog.read();
+        for (int c = 0; c < lastUnlocks.length; c++) {
+            lastUnlocks[c] = c < times.size() ? times.get(c) : -1;
+        }
+    }
+
     private void onUnlock() {
         if(System.currentTimeMillis() - lastUnlockTime < 1000 || lastUnlocks == null) return;
         lastUnlockTime = System.currentTimeMillis();
 
         unlockTimes++;
 
-        System.arraycopy(lastUnlocks, 0, lastUnlocks, 1, lastUnlocks.length - 1);
-        lastUnlocks[0] = lastUnlockTime;
+        UnlockLog.add(lastUnlockTime);
+        loadUnlockDisplay();
 
         preferences.edit()
                 .putInt(UNLOCK_KEY, unlockTimes)
@@ -1643,12 +1645,6 @@ public class UIManager implements OnTouchListener {
 //            Tuils.log("delay", delay);
             if(delay <= 0) {
                 unlockTimes = 0;
-
-                if(lastUnlocks != null) {
-                    for(int c = 0; c < lastUnlocks.length; c++) {
-                        lastUnlocks[c] = -1;
-                    }
-                }
 
                 Calendar now = Calendar.getInstance();
 //                Tuils.log("nw", now.toString());
