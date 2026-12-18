@@ -37,3 +37,6 @@ Thumbs.db
 *.tmp
 *.log
 *.swp
+
+# Personal notes. Kept on the phone, never in git.
+app/src/main/assets/default_config/notes.xml

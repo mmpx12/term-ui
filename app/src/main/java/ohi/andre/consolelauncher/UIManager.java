@@ -1309,7 +1309,8 @@ public class UIManager implements OnTouchListener {
         }
 
         if(show[Label.unlock.ordinal()]) {
-            unlockTimes = preferences.getInt(UNLOCK_KEY, 0);
+            unlockTimes = UnlockLog.read().size();
+            preferences.edit().putInt(UNLOCK_KEY, unlockTimes).apply();
 
             unlockColor = XMLPrefsManager.getColor(Theme.unlock_counter_color);
             unlockFormat = XMLPrefsManager.get(Behavior.unlock_counter_format);
@@ -1705,9 +1706,8 @@ public class UIManager implements OnTouchListener {
         if(System.currentTimeMillis() - lastUnlockTime < 1000 || lastUnlocks == null) return;
         lastUnlockTime = System.currentTimeMillis();
 
-        unlockTimes++;
-
         UnlockLog.add(lastUnlockTime);
+        unlockTimes = UnlockLog.read().size();
         loadUnlockDisplay();
 
         preferences.edit()
@@ -1728,8 +1728,6 @@ public class UIManager implements OnTouchListener {
 //            Tuils.log("now", System.currentTimeMillis());
 //            Tuils.log("delay", delay);
             if(delay <= 0) {
-                unlockTimes = 0;
-
                 Calendar now = Calendar.getInstance();
 //                Tuils.log("nw", now.toString());
 
@@ -1748,7 +1746,7 @@ public class UIManager implements OnTouchListener {
 
                 preferences.edit()
                         .putLong(NEXT_UNLOCK_CYCLE_RESTART, nextUnlockCycleRestart)
-                        .putInt(UNLOCK_KEY, 0)
+                        .putInt(UNLOCK_KEY, UnlockLog.read().size())
                         .apply();
 
                 delay = nextUnlockCycleRestart - System.currentTimeMillis();
@@ -1773,7 +1771,9 @@ public class UIManager implements OnTouchListener {
     private void invalidateUnlockText() {
         String cp = new String(unlockFormat);
 
-        cp = unlockCount.matcher(cp).replaceAll(String.valueOf(unlockTimes));
+        int recorded = UnlockLog.read().size();
+        unlockTimes = recorded;
+        cp = unlockCount.matcher(cp).replaceAll(String.valueOf(recorded));
         cp = Tuils.patternNewline.matcher(cp).replaceAll(Tuils.NEWLINE);
 
         Matcher m = advancement.matcher(cp);
@@ -1781,9 +1781,8 @@ public class UIManager implements OnTouchListener {
             int denominator = UnlockLog.max();
             String divider = m.group(2);
             if (divider == null) divider = "/";
-            int numerator = unlockTimes;
 
-            cp = m.replaceAll(numerator + java.util.regex.Matcher.quoteReplacement(divider) + denominator);
+            cp = m.replaceAll(recorded + java.util.regex.Matcher.quoteReplacement(divider) + denominator);
         }
 
         CharSequence s = Tuils.span(mContext, cp, unlockColor, labelSizes[Label.unlock.ordinal()]);
@@ -1795,31 +1794,24 @@ public class UIManager implements OnTouchListener {
             if(text == null) text = whenPattern;
 
             CharSequence cs = Tuils.EMPTYSTRING;
+            java.util.List<Long> times = UnlockLog.read();
+            int rows = Math.min(lastUnlocks.length, times.size());
+            boolean newestFirst = unlockTimeOrder == UP_DOWN;
 
-            int c, change;
-            if(unlockTimeOrder == UP_DOWN) {
-                c = 0;
-                change = +1;
-            } else {
-                c = lastUnlocks.length - 1;
-                change = -1;
-            }
-
-            for(int counter = 0; counter < lastUnlocks.length; counter++, c += change) {
+            for(int counter = 0; counter < rows; counter++) {
+                int index = newestFirst ? counter : rows - 1 - counter;
                 String t = text;
-                t = indexPattern.matcher(t).replaceAll(String.valueOf(c + 1));
+                t = indexPattern.matcher(t).replaceAll(String.valueOf(index + 1));
 
                 cs = TextUtils.concat(cs, t);
 
-                CharSequence time;
-                if(lastUnlocks[c] > 0) time = TimeManager.instance.getCharSequence(timeGroup, lastUnlocks[c]);
-                else time = notAvailableText;
-
+                CharSequence time = TimeManager.instance.getCharSequence(timeGroup, times.get(index));
+                if(time == null) time = notAvailableText;
                 if(time == null) continue;
 
                 cs = TextUtils.replace(cs, new String[] {whenPattern}, new CharSequence[] {time});
 
-                if(counter != lastUnlocks.length - 1) cs = TextUtils.concat(cs, unlockTimeDivider);
+                if(counter != rows - 1) cs = TextUtils.concat(cs, unlockTimeDivider);
             }
 
             s = TextUtils.replace(s, new String[] {timeMatcher.group(0)}, new CharSequence[] {cs});

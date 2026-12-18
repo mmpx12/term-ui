@@ -124,7 +124,7 @@ public final class UnlockLog {
             CharSequence when = TimeManager.instance == null
                     ? String.valueOf(times.get(i))
                     : TimeManager.instance.getCharSequence("%t", times.get(i));
-            builder.append(i + 1).append("  ").append(when);
+            builder.append(i + 1).append(". ").append(when);
         }
         return builder.toString();
     }

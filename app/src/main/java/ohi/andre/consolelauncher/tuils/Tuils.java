@@ -1509,7 +1509,7 @@ public class Tuils {
 
     private static final String[] DEFAULT_CONFIG = {
             "alias.txt", "apps.xml", "behavior.xml", "cmd.xml", "htmlextract.xml",
-            "notes.xml", "notifications.xml", "regex.xml", "reply.xml", "rss.xml",
+            "notifications.xml", "regex.xml", "reply.xml", "rss.xml",
             "suggestions.xml", "theme.xml", "toolbar.xml", "ui.xml"
     };
 
